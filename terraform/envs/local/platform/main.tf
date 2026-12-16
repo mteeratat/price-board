@@ -7,6 +7,13 @@ module "app_secrets" {
   db_name     = var.db_name
 }
 
+module "postgres" {
+  source = "../../../modules/postgres"
+
+  namespace   = module.app_secrets.namespace
+  secret_name = module.app_secrets.secret_name
+}
+
 resource "helm_release" "traefik" {
   name             = "traefik"
   repository       = "https://traefik.github.io/charts"
