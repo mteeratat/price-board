@@ -2,7 +2,7 @@
 
 Tracks crypto prices, stores history, shows a live board.
 
-> 🚧 Work in progress. Runs locally on Docker Compose today. Goal: run on Kubernetes, with all infra defined in code (Terraform, Kustomize).
+> 🚧 Work in progress. The app runs on Docker Compose. A local kind cluster (Traefik, Postgres) is built with Terraform; the app moves onto it next. Goal: run on Kubernetes, with all infra defined in code (Terraform, Kustomize).
 
 ## Architecture
 
@@ -103,6 +103,24 @@ open http://localhost:8080           # or: curl localhost:8080/prices
 - Tests: `cd app && go test ./...`
 - Stop: `docker compose down` (add `-v` to wipe DB data)
 
+## Local cluster (Terraform)
+
+| Root | Creates |
+|---|---|
+| `terraform/envs/local/cluster` | kind cluster, port `127.0.0.1:80` → node `30080` |
+| `terraform/envs/local/platform` | namespace + DB Secret, Traefik (NodePort `30080`), Postgres StatefulSet + PVC |
+
+```bash
+cp terraform/envs/local/platform/terraform.tfvars.example terraform/envs/local/platform/terraform.tfvars  # set a real password
+cd terraform/envs/local/cluster  && terraform init && terraform apply
+cd ../platform                   && terraform init && terraform apply
+curl -i localhost                # 404 from Traefik = cluster reachable (no app routes yet)
+```
+
+- `platform` reads `cluster`'s state, so apply `cluster` first; destroy in reverse
+- Destroying the cluster wipes Postgres data
+- Full checklist: [smoke-test.md](smoke-test.md)
+
 ## Design choices
 
 | Choice | Why |
@@ -127,8 +145,12 @@ app/
   internal/retry/   retry with exponential backoff
   internal/env/     env var helper
   migrations/       SQL schema (golang-migrate)
-terraform/          infra (in progress)
+terraform/
+  envs/local/cluster/   kind cluster (own state)
+  envs/local/platform/  everything inside the cluster (reads cluster state)
+  modules/              cluster, app-secrets, postgres
 docker-compose.yml  local stack
+smoke-test.md       revive checklist (Compose + cluster)
 ```
 
 ## Stack
