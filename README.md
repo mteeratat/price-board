@@ -2,7 +2,7 @@
 
 Tracks crypto prices, stores history, shows a live board.
 
-> 🚧 Work in progress. The app runs on Docker Compose. A local kind cluster (Traefik, Postgres) is built with Terraform; the app moves onto it next. Goal: run on Kubernetes, with all infra defined in code (Terraform, Kustomize).
+> 🚧 Work in progress. The app runs on Docker Compose and on a local kind cluster (Terraform + Kustomize). Next: CI/CD with GitHub Actions + Argo CD.
 
 ## Architecture
 
@@ -31,11 +31,11 @@ flowchart LR
 | Component | What it does | Lifetime |
 |---|---|---|
 | `postgres` | Stores every fetched price (history) | Long-running |
-| `migrate` | Applies SQL in `app/migrations/` with golang-migrate | Runs once, exits |
-| `fetcher` | Fetches each symbol from Binance, inserts one row per symbol | Runs once, exits (will become a CronJob) |
+| `migrate` | Applies SQL in `app/migrations/` with golang-migrate | Runs once, exits (initContainer of `api` on k8s) |
+| `fetcher` | Fetches each symbol from Binance, inserts one row per symbol | Runs once, exits (CronJob every minute on k8s) |
 | `api` | Serves HTML board, JSON, health checks | Long-running |
 
-One Docker image (`price-board:dev`) holds both binaries: `/app/api` (default) and `/app/fetcher`.
+One Docker image (`price-board:dev`) holds both binaries: `/app/api` (default) and `/app/fetcher`. Migrations ship as a second image (`price-board-migrate:dev`, Dockerfile stage `migrate`).
 
 ## Flow
 
@@ -114,12 +114,33 @@ open http://localhost:8080           # or: curl localhost:8080/prices
 cp terraform/envs/local/platform/terraform.tfvars.example terraform/envs/local/platform/terraform.tfvars  # set a real password
 cd terraform/envs/local/cluster  && terraform init && terraform apply
 cd ../platform                   && terraform init && terraform apply
-curl -i localhost                # 404 from Traefik = cluster reachable (no app routes yet)
+curl -i localhost                # 404 from Traefik = reachable (the app only answers on price-board.localhost)
 ```
 
 - `platform` reads `cluster`'s state, so apply `cluster` first; destroy in reverse
 - Destroying the cluster wipes Postgres data
 - Full checklist: [smoke-test.md](smoke-test.md)
+
+## App on the cluster (Kustomize)
+
+| Object | Role |
+|---|---|
+| Deployment `price-board-api` | api; `migrate` initContainer applies SQL first |
+| Service `price-board-api` | ClusterIP `:80` → pod port `http` (8080) |
+| Ingress `price-board` | `price-board.localhost` → Service (Traefik) |
+| CronJob `price-board-fetcher` | fetcher every minute; `Forbid`, 50s deadline |
+| ConfigMap `price-board-config` | `PORT`, `SYMBOLS`, `BINANCE_PRICE_URL` |
+
+```bash
+docker build -t price-board:dev ./app
+docker build --target migrate -t price-board-migrate:dev ./app
+kind load docker-image price-board:dev price-board-migrate:dev --name price-board
+kubectl apply -k k8s/overlays/dev
+curl http://price-board.localhost/prices
+```
+
+- Rebuild → `kind load` again (the node has its own image store)
+- `prod` overlay = 3 replicas; preview only in kind (`kubectl kustomize k8s/overlays/prod`)
 
 ## Design choices
 
@@ -133,6 +154,10 @@ curl -i localhost                # 404 from Traefik = cluster reachable (no app 
 | Distroless, non-root image | No shell, no compiler: smaller attack surface |
 | Ports bound to `127.0.0.1` | Not exposed to the local network |
 | Pre-commit: gitleaks, gofmt, terraform fmt | Catch secrets and format issues before commit |
+| Migrations as initContainer | App never starts on an old schema; DB lock makes replicas safe |
+| Separate migrate image (`--target migrate`) | Pods can't mount host folders; same tool as Compose |
+| `runAsUser: 65532` in pods | Image user is a name; `runAsNonRoot` needs a number to verify |
+| No CPU limit | Avoids throttling; CPU request guarantees the share |
 
 ## Repo layout
 
@@ -145,6 +170,10 @@ app/
   internal/retry/   retry with exponential backoff
   internal/env/     env var helper
   migrations/       SQL schema (golang-migrate)
+k8s/
+  base/             Deployment, Service, Ingress, CronJob, ConfigMap
+  overlays/dev/     1 replica, :dev images
+  overlays/prod/    3 replicas
 terraform/
   envs/local/cluster/   kind cluster (own state)
   envs/local/platform/  everything inside the cluster (reads cluster state)
