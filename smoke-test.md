@@ -28,7 +28,7 @@ Start Docker Desktop first. Run from repo root.
 | 4 | same | `kubectl get nodes` | 1 node, `Ready` |
 | 5 | `terraform/envs/local/platform` | `terraform apply` | namespace, secret, traefik, postgres (waits for Ready) |
 | 6 | any | `kubectl -n price-board describe secret price-board-db` | 3 keys, sizes only (no values) |
-| 7 | any | `curl -i localhost` | `404` from Traefik (no routes yet) |
+| 7 | any | `curl -i localhost` | `404` from Traefik = reachable (the app only answers on `price-board.localhost`) |
 | 8 | any | `kubectl -n price-board get pods,pvc` | `postgres-0` 1/1 Running · `data-postgres-0` Bound |
 | 9 | any | `kubectl -n price-board exec postgres-0 -- sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select 1;"'` | prints `1` |
 
@@ -37,6 +37,21 @@ Start Docker Desktop first. Run from repo root.
 - API port is random on each create. Re-applying `platform` picks up the new one.
 - Teardown: `terraform destroy` in `platform`, then in `cluster` (reverse order).
 - Destroying the cluster wipes Postgres data (the PVC lives inside the kind node).
+
+## Phase 3 — App on kind (Kustomize)
+
+Needs Phase 2 applied. `export KUBECONFIG=$PWD/terraform/envs/local/cluster/price-board-config`
+
+| # | Command | Expect |
+|---|---|---|
+| 1 | `docker build -t price-board:dev ./app` | app image built |
+| 2 | `docker build --target migrate -t price-board-migrate:dev ./app` | migrate image built |
+| 3 | `kind load docker-image price-board:dev price-board-migrate:dev --name price-board` | both loaded |
+| 4 | `kubectl apply -k k8s/overlays/dev` | 5 objects created / configured |
+| 5 | `kubectl get pods -n price-board -w` | api `Init:0/1` → `1/1 Running` · fetcher `Completed` within ~1 min |
+| 6 | `curl http://price-board.localhost/prices` | prices; change after ~1 min |
+| 7 | `kubectl delete pod -n price-board -l app.kubernetes.io/component=api` | new api pod `1/1 Running` |
+| 8 | `kubectl delete pod -n price-board postgres-0` | api `0/1`, no restart → back to `1/1`; rows kept |
 
 ## Gotchas
 

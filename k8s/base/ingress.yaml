@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: price-board
+  labels:
+    app.kubernetes.io/name: price-board
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: price-board.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: price-board-api
+                port:
+                  name: http

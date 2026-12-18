@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: price-board-config
+data:
+  PORT: "8080"
+  SYMBOLS: "BTCUSDT,ETHUSDT"
+  BINANCE_PRICE_URL: "https://api.binance.com/api/v3/ticker/price"
