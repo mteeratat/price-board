@@ -19,3 +19,4 @@ variable "storage_size" {
   type        = string
   default     = "1Gi"
 }
+x="bad"
