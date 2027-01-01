@@ -33,6 +33,17 @@ resource "helm_release" "traefik" {
         nodePort = 30080
       }
     }
+    # kind has no load balancer: publish a fixed address so Argo CD sees Ingresses as Healthy
+    providers = {
+      kubernetesIngress = {
+        publishedService = {
+          enabled = false
+        }
+        ingressEndpoint = {
+          ip = "127.0.0.1"
+        }
+      }
+    }
   })]
 }
 
