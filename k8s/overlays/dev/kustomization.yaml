@@ -11,7 +11,7 @@ replicas:
 images:
   - name: price-board
     newName: ghcr.io/mteeratat/price-board
-    newTag: 1951dff21b59a1c17d1869fe5400df33f9e171ff
+    newTag: f4f13845c35e3dd6f58debfdf1acd8e5308791db
   - name: price-board-migrate
     newName: ghcr.io/mteeratat/price-board-migrate
-    newTag: 1951dff21b59a1c17d1869fe5400df33f9e171ff
+    newTag: f4f13845c35e3dd6f58debfdf1acd8e5308791db
