@@ -27,7 +27,9 @@ func TestGetPrice(t *testing.T) {
 					t.Errorf("server got symbol %q, want %q", got, tt.symbol)
 				}
 				w.WriteHeader(tt.status)
-				w.Write([]byte(tt.body))
+				if _, err := w.Write([]byte(tt.body)); err != nil {
+					t.Errorf("write body: %v", err)
+				}
 			}))
 			defer srv.Close()
 
