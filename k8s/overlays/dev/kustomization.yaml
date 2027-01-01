@@ -10,6 +10,8 @@ replicas:
 
 images:
   - name: price-board
-    newTag: dev
+    newName: ghcr.io/mteeratat/price-board
+    newTag: 18a836a830e7ab9c9ed38e7ee030f4b459082d44
   - name: price-board-migrate
-    newTag: dev
+    newName: ghcr.io/mteeratat/price-board-migrate
+    newTag: 18a836a830e7ab9c9ed38e7ee030f4b459082d44
