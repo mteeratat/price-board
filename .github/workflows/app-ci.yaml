@@ -82,3 +82,43 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/price-board-migrate:${{ github.sha }}
+
+  app-bump-dev:
+    needs: [app-build-push]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
+        id: bot
+        with:
+          client-id: ${{ vars.BUMP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BUMP_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: open tag bump PR
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
+          TAG: ${{ github.sha }}
+        run: |
+          branch="bump/dev-${TAG::7}"
+          title="chore(k8s): bump dev images to ${TAG::7}"
+          bot_id=$(gh api "/users/$BOT" --jq .id)
+
+          git config user.name "$BOT"
+          git config user.email "$bot_id+$BOT@users.noreply.github.com"
+          git switch -c "$branch"
+          sed -i -E "s/^( *newTag: ).*/\1$TAG/" k8s/overlays/dev/kustomization.yaml
+          git commit -am "$title"
+
+          gh auth setup-git
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "$title" --body "- Dev images → $TAG"
+          gh pr merge "$branch" --auto --squash
