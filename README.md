@@ -35,7 +35,7 @@ flowchart LR
 | `fetcher` | Fetches each symbol from Binance, inserts one row per symbol | Runs once, exits (CronJob every minute on k8s) |
 | `api` | Serves HTML board, JSON, health checks | Long-running |
 
-One Docker image (`price-board:dev`) holds both binaries: `/app/api` (default) and `/app/fetcher`. Migrations ship as a second image (`price-board-migrate:dev`, Dockerfile stage `migrate`).
+One Docker image (`price-board`) holds both binaries: `/app/api` (default) and `/app/fetcher`. Migrations ship as a second image (`price-board-migrate`, Dockerfile stage `migrate`). CI pushes both to GHCR tagged with the git SHA.
 
 ## Flow
 
@@ -132,14 +132,11 @@ curl -i localhost                # 404 from Traefik = reachable (the app only an
 | ConfigMap `price-board-config` | `PORT`, `SYMBOLS`, `BINANCE_PRICE_URL` |
 
 ```bash
-docker build -t price-board:dev ./app
-docker build --target migrate -t price-board-migrate:dev ./app
-kind load docker-image price-board:dev price-board-migrate:dev --name price-board
 curl http://price-board.localhost/prices
 ```
 
 - Argo CD applies `k8s/overlays/dev` from `main` (auto-sync, prune, self-heal); without Argo: `kubectl apply -k k8s/overlays/dev`
-- Rebuild → `kind load` again (the node has its own image store)
+- Images: `ghcr.io/mteeratat/price-board` + `price-board-migrate` (public), tag = git SHA, pushed by CI; the dev overlay pins the tag
 - `prod` overlay = 3 replicas; preview only in kind (`kubectl kustomize k8s/overlays/prod`)
 
 ## Design choices
@@ -176,7 +173,7 @@ app/
   migrations/       SQL schema (golang-migrate)
 k8s/
   base/             Deployment, Service, Ingress, CronJob, ConfigMap
-  overlays/dev/     1 replica, :dev images
+  overlays/dev/     1 replica, GHCR images (SHA tag)
   overlays/prod/    3 replicas
 terraform/
   envs/local/cluster/   kind cluster (own state)

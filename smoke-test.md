@@ -37,7 +37,7 @@ Start Docker Desktop first. Run from repo root.
 - API port is random on each create. Re-applying `platform` picks up the new one.
 - Teardown: `terraform destroy` in `platform`, then in `cluster` (reverse order).
 - Destroying the cluster wipes Postgres data (the PVC lives inside the kind node).
-- Argo CD deploys the app as soon as `platform` is applied. Until Phase 3 steps 1–3 load the images, the api shows `ErrImagePull`, then recovers on its own.
+- Argo CD deploys the app as soon as `platform` is applied; the node pulls the images from GHCR.
 
 ## Phase 3 — App on kind (Kustomize)
 
@@ -45,16 +45,15 @@ Needs Phase 2 applied. `export KUBECONFIG=$PWD/terraform/envs/local/cluster/pric
 
 | # | Command | Expect |
 |---|---|---|
-| 1 | `docker build -t price-board:dev ./app` | app image built |
-| 2 | `docker build --target migrate -t price-board-migrate:dev ./app` | migrate image built |
-| 3 | `kind load docker-image price-board:dev price-board-migrate:dev --name price-board` | both loaded |
-| 4 | open `http://argocd.localhost` | `price-board-dev` Synced / Healthy (Argo applies `k8s/overlays/dev`; no `kubectl apply`) |
-| 5 | `kubectl get pods -n price-board -w` | api `Init:0/1` → `1/1 Running` · fetcher `Completed` within ~1 min |
-| 6 | `curl http://price-board.localhost/prices` | prices; change after ~1 min |
-| 7 | `kubectl delete pod -n price-board -l app.kubernetes.io/component=api` | new api pod `1/1 Running` |
-| 8 | `kubectl delete pod -n price-board postgres-0` | api `0/1`, no restart → back to `1/1`; rows kept |
+| 1 | open `http://argocd.localhost` | `price-board-dev` Synced / Healthy (Argo applies `k8s/overlays/dev`; no `kubectl apply`) |
+| 2 | `kubectl get pods -n price-board -w` | api `Init:0/1` → `1/1 Running` · fetcher `Completed` within ~1 min |
+| 3 | `kubectl get deploy price-board-api -n price-board -o jsonpath='{..image}'` | `ghcr.io/mteeratat/...:<sha>` images |
+| 4 | `curl http://price-board.localhost/prices` | prices; change after ~1 min |
+| 5 | `kubectl delete pod -n price-board -l app.kubernetes.io/component=api` | new api pod `1/1 Running` |
+| 6 | `kubectl delete pod -n price-board postgres-0` | api `0/1`, no restart → back to `1/1`; rows kept |
 
-- Without Argo CD: `kubectl apply -k k8s/overlays/dev` instead of step 4.
+- Without Argo CD: `kubectl apply -k k8s/overlays/dev` instead of step 1.
+- Images come from GHCR (built by CI on `main`); `docker build` + `kind load` are no longer needed for the cluster.
 
 ## Phase 4 — CI + Argo CD
 
