@@ -2,15 +2,12 @@ name: terraform-ci
 
 on:
   pull_request:
-    paths:
-      - "terraform/**"
-      - ".github/workflows/terraform-ci.yaml"
 
 permissions:
   contents: read
 
 jobs:
-  fmt:
+  terraform-fmt:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -23,7 +20,7 @@ jobs:
 
       - run: terraform fmt -check -recursive -diff terraform
 
-  validate:
+  terraform-validate:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -44,7 +41,7 @@ jobs:
       - run: terraform init -backend=false -input=false
       - run: terraform validate
 
-  tflint:
+  terraform-tflint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

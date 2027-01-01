@@ -2,9 +2,6 @@ name: app-ci
 
 on:
   pull_request:
-    paths:
-      - "app/**"
-      - ".github/workflows/app-ci.yaml"
   push:
     branches: [main]
     paths:
@@ -15,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  app-test:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -32,7 +29,7 @@ jobs:
 
       - run: go test ./...
 
-  lint:
+  app-lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -49,9 +46,9 @@ jobs:
           version: v2.16.0
           working-directory: app
 
-  build-push:
+  app-build-push:
     if: github.event_name == 'push'
-    needs: [test, lint]
+    needs: [app-test, app-lint]
     runs-on: ubuntu-latest
     permissions:
       contents: read
