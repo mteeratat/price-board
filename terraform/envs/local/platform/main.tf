@@ -35,3 +35,66 @@ resource "helm_release" "traefik" {
     }
   })]
 }
+
+resource "helm_release" "argocd" {
+  name             = "argocd"
+  repository       = "https://argoproj.github.io/argo-helm"
+  chart            = "argo-cd"
+  version          = "10.21.2"
+  namespace        = "argocd"
+  create_namespace = true
+
+  values = [yamlencode({
+    dex = {
+      enabled = false
+    }
+    notifications = {
+      enabled = false
+    }
+    configs = {
+      params = {
+        "server.insecure" = true
+      }
+    }
+    server = {
+      ingress = {
+        enabled          = true
+        ingressClassName = "traefik"
+        hostname         = "argocd.localhost"
+      }
+    }
+  })]
+}
+
+resource "helm_release" "argocd_apps" {
+  name       = "argocd-apps"
+  repository = "https://argoproj.github.io/argo-helm"
+  chart      = "argocd-apps"
+  version    = "2.0.10"
+  namespace  = "argocd"
+
+  values = [yamlencode({
+    applications = {
+      price-board-dev = {
+        project = "default"
+        source = {
+          repoURL        = "https://github.com/mteeratat/price-board"
+          targetRevision = "main"
+          path           = "k8s/overlays/dev"
+        }
+        destination = {
+          server    = "https://kubernetes.default.svc"
+          namespace = module.app_secrets.namespace
+        }
+        syncPolicy = {
+          automated = {
+            prune    = true
+            selfHeal = true
+          }
+        }
+      }
+    }
+  })]
+
+  depends_on = [helm_release.argocd]
+}
