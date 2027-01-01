@@ -64,7 +64,9 @@ Needs Phase 2 applied. `export KUBECONFIG=$PWD/terraform/envs/local/cluster/pric
 | 2 | `kubectl delete deployment price-board-api -n price-board` | Argo recreates it (self-heal) |
 | 3 | `kubectl scale deployment price-board-api -n price-board --replicas=5` | Argo sets it back to 1 |
 | 4 | open a PR | 7 required checks run; merge blocked until all green |
+| 5 | merge a PR that changes `app/` | bot PR `bump dev images to <sha>` merges itself → Argo deploys it, no `kubectl` |
 
+- Bot job fails with `404` on `/installation` → the GitHub App isn't installed on the repo.
 - Pod deleted → Kubernetes heals it. Deployment deleted or changed → Argo heals it (Git is the source).
 
 ## Gotchas

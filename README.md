@@ -2,7 +2,7 @@
 
 Tracks crypto prices, stores history, shows a live board.
 
-> 🚧 Work in progress. The app runs on Docker Compose and on a local kind cluster (Terraform + Kustomize). CI runs on GitHub Actions; Argo CD syncs `k8s/overlays/dev`. Next: automatic image tag bump.
+> 🚧 Work in progress. The app runs on Docker Compose and on a local kind cluster (Terraform + Kustomize). A merged `app/` change goes live by itself (GitHub Actions → GHCR → Argo CD). Next: observability + hardening.
 
 ## Architecture
 
@@ -139,6 +139,18 @@ curl http://price-board.localhost/prices
 - Images: `ghcr.io/mteeratat/price-board` + `price-board-migrate` (public), tag = git SHA, pushed by CI; the dev overlay pins the tag
 - `prod` overlay = 3 replicas; preview only in kind (`kubectl kustomize k8s/overlays/prod`)
 
+## Delivery (CI/CD)
+
+| # | Step | Who |
+|---|---|---|
+| 1 | PR → 7 required checks (Go test + lint, Terraform fmt/validate/tflint, gitleaks) | GitHub Actions |
+| 2 | Merge to `main` with an `app/` change → build amd64 + arm64 images, push to GHCR (tag = git SHA) | `app-build-push` |
+| 3 | PR updating the tag in `k8s/overlays/dev`, auto-merged when checks pass | `app-bump-dev` (GitHub App) |
+| 4 | Sync `k8s/overlays/dev` to the cluster | Argo CD |
+
+- Rollback: revert the tag bump PR
+- Needs in GitHub settings: App installed on the repo, variable `BUMP_APP_CLIENT_ID`, secret `BUMP_APP_PRIVATE_KEY`, auto-merge allowed
+
 ## Design choices
 
 | Choice | Why |
@@ -158,6 +170,7 @@ curl http://price-board.localhost/prices
 | Actions pinned to commit SHA, minimal `permissions:` | A moved tag or stolen token can't do much |
 | Image tag = git SHA | Know exactly what runs; rollback = older SHA |
 | Argo CD pulls from Git (GitOps) | CI never needs cluster credentials; cluster can't drift from Git |
+| Tag bump by a GitHub App, not `GITHUB_TOKEN` | Its PRs start the required checks; token lasts 1 hour |
 | Argo CD + its Application via Terraform (`argocd-apps` chart) | One `terraform apply` from an empty cluster; no manual bootstrap |
 
 ## Repo layout
@@ -179,7 +192,7 @@ terraform/
   envs/local/cluster/   kind cluster (own state)
   envs/local/platform/  everything inside the cluster (reads cluster state)
   modules/              cluster, app-secrets, postgres
-.github/workflows/  app-ci (test, lint, image push), terraform-ci, secrets-scan
+.github/workflows/  app-ci (test, lint, image push, tag bump), terraform-ci, secrets-scan
 docker-compose.yml  local stack
 smoke-test.md       revive checklist (Compose + cluster)
 ```
