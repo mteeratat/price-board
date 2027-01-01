@@ -2,7 +2,7 @@
 
 Tracks crypto prices, stores history, shows a live board.
 
-> 🚧 Work in progress. The app runs on Docker Compose and on a local kind cluster (Terraform + Kustomize). Next: CI/CD with GitHub Actions + Argo CD.
+> 🚧 Work in progress. The app runs on Docker Compose and on a local kind cluster (Terraform + Kustomize). CI runs on GitHub Actions; Argo CD syncs `k8s/overlays/dev`. Next: automatic image tag bump.
 
 ## Architecture
 
@@ -108,7 +108,7 @@ open http://localhost:8080           # or: curl localhost:8080/prices
 | Root | Creates |
 |---|---|
 | `terraform/envs/local/cluster` | kind cluster, port `127.0.0.1:80` → node `30080` |
-| `terraform/envs/local/platform` | namespace + DB Secret, Traefik (NodePort `30080`), Postgres StatefulSet + PVC |
+| `terraform/envs/local/platform` | namespace + DB Secret, Traefik (NodePort `30080`), Postgres StatefulSet + PVC, Argo CD (`argocd.localhost`) + Application `price-board-dev` |
 
 ```bash
 cp terraform/envs/local/platform/terraform.tfvars.example terraform/envs/local/platform/terraform.tfvars  # set a real password
@@ -135,10 +135,10 @@ curl -i localhost                # 404 from Traefik = reachable (the app only an
 docker build -t price-board:dev ./app
 docker build --target migrate -t price-board-migrate:dev ./app
 kind load docker-image price-board:dev price-board-migrate:dev --name price-board
-kubectl apply -k k8s/overlays/dev
 curl http://price-board.localhost/prices
 ```
 
+- Argo CD applies `k8s/overlays/dev` from `main` (auto-sync, prune, self-heal); without Argo: `kubectl apply -k k8s/overlays/dev`
 - Rebuild → `kind load` again (the node has its own image store)
 - `prod` overlay = 3 replicas; preview only in kind (`kubectl kustomize k8s/overlays/prod`)
 
@@ -158,6 +158,10 @@ curl http://price-board.localhost/prices
 | Separate migrate image (`--target migrate`) | Pods can't mount host folders; same tool as Compose |
 | `runAsUser: 65532` in pods | Image user is a name; `runAsNonRoot` needs a number to verify |
 | No CPU limit | Avoids throttling; CPU request guarantees the share |
+| Actions pinned to commit SHA, minimal `permissions:` | A moved tag or stolen token can't do much |
+| Image tag = git SHA | Know exactly what runs; rollback = older SHA |
+| Argo CD pulls from Git (GitOps) | CI never needs cluster credentials; cluster can't drift from Git |
+| Argo CD + its Application via Terraform (`argocd-apps` chart) | One `terraform apply` from an empty cluster; no manual bootstrap |
 
 ## Repo layout
 
@@ -178,6 +182,7 @@ terraform/
   envs/local/cluster/   kind cluster (own state)
   envs/local/platform/  everything inside the cluster (reads cluster state)
   modules/              cluster, app-secrets, postgres
+.github/workflows/  app-ci (test, lint, image push), terraform-ci, secrets-scan
 docker-compose.yml  local stack
 smoke-test.md       revive checklist (Compose + cluster)
 ```
